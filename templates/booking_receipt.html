@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Booking Receipt{% endblock %}
+{% block content %}
+<section class="receipt-shell">
+    <div class="receipt-heading">
+        <div>
+            <p class="eyebrow">CarTrack verified booking</p>
+            <h2>Passenger Receipt</h2>
+        </div>
+        <strong class="booking-reference">BOOKING #{{ booking.id }}</strong>
+    </div>
+    {% if booking.status == 'Confirmed' %}
+    <p class="receipt-confirmed">Confirmed booking. Show this reference and your seat number to the driver.</p>
+    {% elif booking.status == 'Pending' %}
+    <p class="refund-policy"><strong>PENDING DRIVER CONFIRMATION</strong> — Your seat is reserved while the driver reviews this booking.</p>
+    {% elif booking.status == 'Rejected' %}
+    <p class="refund-policy"><strong>BOOKING REJECTED</strong> — The driver did not confirm this booking.</p>
+    {% endif %}
+    <p class="refund-policy" role="note"><strong>NON-REFUNDABLE</strong> — Pending bookings may be cancelled within 30 minutes after booking and only before departure. Confirmed bookings cannot be cancelled.</p>
+    <div class="receipt-grid">
+        <div><span>Passenger</span><strong>{{ booking.full_name }}</strong></div>
+        <div><span>Vehicle</span><strong>{{ booking.vehicle_type }}</strong></div>
+        <div><span>Route</span><strong>{{ booking.route_from }} → {{ booking.route_to }}</strong></div>
+        <div><span>Ride Date</span><strong>{{ booking.ride_date or booking.booked_at[:10] }}</strong></div>
+        <div><span>Departure</span><strong>{{ booking.departure_time }}</strong></div>
+        <div><span>Boarding / drop-off</span><strong>{% if booking.boarding_point or booking.dropoff_point %}{{ booking.boarding_point or 'Not provided' }} → {{ booking.dropoff_point or 'Not provided' }}{% else %}KM {{ booking.km_from }} → KM {{ booking.km_to }}{% endif %}</strong></div>
+        <div><span>Assigned driver</span><strong>{{ booking.driver_name }}</strong></div>
+        <div><span>Driver contact</span>{% if booking.driver_contact_number %}<strong><a href="tel:{{ booking.driver_contact_number|replace(' ', '')|replace('-', '') }}">{{ booking.driver_contact_number }}</a></strong>{% else %}<strong>Not available</strong>{% endif %}</div>
+        <div><span>Seat</span><strong class="receipt-seat">#{{ booking.seat_no }}</strong></div>
+        <div><span>Total fare</span><strong class="receipt-fare">₱{{ '%.2f'|format(booking.fare) }}</strong></div>
+        <div><span>Payment method</span><strong>{{ booking.payment_method }}</strong></div>
+        <div><span>Payment status</span><strong>{{ booking.payment_status }}</strong></div>
+        {% if booking.payment_reference %}<div><span>Payment reference</span><strong>{{ booking.payment_reference }}</strong></div>{% endif %}
+    </div>
+    <div class="receipt-actions">
+        <button type="button" class="btn btn-primary" onclick="window.print()"><span class="button-icon" aria-hidden="true">⎙</span>Print Receipt</button>
+        <a href="{{ url_for('bookings') }}" class="btn btn-outline"><span class="button-icon" aria-hidden="true">▣</span>My Bookings</a>
+    </div>
+</section>
+{% endblock %}

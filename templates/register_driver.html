@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Register as Driver{% endblock %}
+{% block content %}
+<section class="login-shell register-shell">
+    <div class="login-intro">
+        <span class="login-kicker">Drive with us</span>
+        <h1>Join the driver team.</h1>
+        <p>Create a driver account to manage your routes, duty status, and trip activity.</p>
+        <div class="route-line" aria-hidden="true">
+            <span></span><i></i><span></span><i></i><span></span>
+        </div>
+        <p class="login-note">Quick onboarding for drivers.</p>
+    </div>
+
+    <div class="auth-card">
+        <div class="auth-heading">
+            <span class="auth-mark" aria-hidden="true">C</span>
+            <div>
+                <p class="eyebrow">Driver account</p>
+                <h2>Create your account</h2>
+            </div>
+        </div>
+        <form method="POST" id="register-driver-form" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="driver-full-name">Full Name</label>
+            <input type="text" id="driver-full-name" name="full_name" placeholder="Enter your full name" autocomplete="name" required>
+
+            <label for="driver-contact-number">Contact Number</label>
+            <input type="tel" id="driver-contact-number" name="contact_number" autocomplete="tel" placeholder="0917-000-0000" required>
+
+            <label for="driver-email">Email Address</label>
+            <input type="email" id="driver-email" name="email" autocomplete="email" placeholder="driver@example.com" maxlength="254" required>
+
+            <label for="driver-licence">Driver's Licence</label>
+            <input type="file" id="driver-licence" name="licence_file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" required>
+
+            <label for="driver-biodata">Biodata</label>
+            <input type="file" id="driver-biodata" name="biodata_file" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" required>
+            <p class="registration-verification-note">Upload clear JPG, PNG, or PDF copies for your licence and biodata (maximum 5 MB each). Registration is reviewed by an administrator before account access is enabled.</p>
+
+            <label for="driver-register-username">Username</label>
+            <input type="text" id="driver-register-username" name="username" placeholder="Choose a username" autocomplete="username" required>
+
+            <label for="driver-register-password">Password</label>
+            <div class="password-field">
+                <input type="password" id="driver-register-password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" maxlength="128" required>
+                <button type="button" class="password-toggle" id="driver-register-password-toggle" aria-label="Show password">Show</button>
+            </div>
+
+            <button type="submit" class="btn btn-primary login-submit" id="register-driver-submit">
+                 <span class="button-icon" aria-hidden="true">＋</span><span class="button-label">Create Driver Account</span>
+                <span class="button-spinner" aria-hidden="true"></span>
+            </button>
+        </form>
+        <p class="muted auth-register">Already registered? <a href="{{ url_for('login') }}">Back to login</a></p>
+    </div>
+</section>
+
+<script>
+const driverRegisterPassword = document.getElementById('driver-register-password');
+const driverRegisterPasswordToggle = document.getElementById('driver-register-password-toggle');
+const driverRegisterForm = document.getElementById('register-driver-form');
+const driverRegisterSubmit = document.getElementById('register-driver-submit');
+
+driverRegisterPasswordToggle.addEventListener('click', () => {
+    const showingPassword = driverRegisterPassword.type === 'text';
+    driverRegisterPassword.type = showingPassword ? 'password' : 'text';
+    driverRegisterPasswordToggle.textContent = showingPassword ? 'Show' : 'Hide';
+    driverRegisterPasswordToggle.setAttribute('aria-label', showingPassword ? 'Show password' : 'Hide password');
+});
+
+driverRegisterForm.addEventListener('submit', () => {
+    if (!driverRegisterForm.checkValidity()) return;
+    driverRegisterSubmit.classList.add('is-loading');
+    driverRegisterSubmit.querySelector('.button-label').textContent = 'Creating account...';
+    driverRegisterSubmit.disabled = true;
+});
+</script>
+{% endblock %}

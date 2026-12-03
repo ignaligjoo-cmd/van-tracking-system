@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% block title %}Admin - Trips{% endblock %}
+{% block content %}
+<style>
+main.container { max-width: 1500px; }
+</style>
+<div class="admin-dashboard">
+<header class="admin-dashboard-header">
+    <div>
+        <p class="eyebrow">Operations control</p>
+        <h1>Admin Dashboard</h1>
+        <p>Monitor routes, manage trips, and keep the service running smoothly.</p>
+    </div>
+    <span class="admin-dashboard-mark" aria-hidden="true">⌖</span>
+</header>
+
+<section class="stat-cards admin-stat-cards" aria-label="System overview">
+    <div class="stat-card"><span>{{ counts.trips }}</span>Total Trips</div>
+    <div class="stat-card"><span>{{ counts.bookings }}</span>Active Bookings</div>
+    <div class="stat-card"><span>{{ counts.users }}</span>Registered Passengers</div>
+    <div class="stat-card"><span>{{ counts.delayed }}</span>Delayed Trips</div>
+    <div class="stat-card"><span>{{ counts.on_duty }}</span>Drivers On Duty</div>
+    <div class="stat-card"><span>{{ counts.incidents }}</span>Active Incidents</div>
+</section>
+
+<section class="driver-approval-section" aria-labelledby="driver-approval-title">
+    <header class="admin-section-heading">
+        <div><p class="eyebrow">Account security</p><h2 id="driver-approval-title">Pending Driver Applications</h2></div>
+        <p>{{ pending_drivers|length }} application{{ '' if pending_drivers|length == 1 else 's' }} awaiting review</p>
+    </header>
+    {% if pending_drivers %}
+    <div class="driver-approval-list">
+        {% for driver in pending_drivers %}
+        <article class="driver-approval-card">
+            <div class="driver-approval-person">
+                <span class="driver-approval-avatar" aria-hidden="true">{{ driver.full_name[:1]|upper }}</span>
+                <div>
+                    <strong>{{ driver.full_name }}</strong>
+                    <span>@{{ driver.username }}</span>
+                </div>
+            </div>
+            <dl class="driver-approval-details">
+                <div><dt>Contact</dt><dd>{{ driver.contact_number }}</dd></div>
+                <div><dt>Email</dt><dd>{{ driver.email or 'Not provided' }}</dd></div>
+                <div><dt>Licence</dt><dd>{% if driver.licence_file %}<a href="{{ url_for('admin_driver_licence', driver_id=driver.id) }}" target="_blank" rel="noopener">View licence</a>{% else %}<span>Not provided</span>{% endif %}</dd></div>
+                <div><dt>Biodata</dt><dd>{% if driver.biodata_file %}<a href="{{ url_for('admin_driver_biodata', driver_id=driver.id) }}" target="_blank" rel="noopener">View biodata</a>{% else %}<span>Not provided</span>{% endif %}</dd></div>
+            </dl>
+            <div class="driver-approval-actions">
+                <form method="POST" action="{{ url_for('admin_driver_decision', driver_id=driver.id, decision='reject') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger btn-small">Reject</button>
+                </form>
+                <form method="POST" action="{{ url_for('admin_driver_decision', driver_id=driver.id, decision='approve') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-primary btn-small">Approve</button>
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty-state"><strong>No pending applications</strong><span>   All driver registrations have been reviewed.</span></div>
+    {% endif %}
+</section>
+
+<section class="admin-map-panel">
+<div class="admin-map-header">
+    <div>
+        <p class="eyebrow">Real-time overview</p>
+        <h2>Live Vehicle Locations</h2>
+        <p class="muted">Live Philippine map. Vehicle positions refresh automatically. <span id="admin-last-updated">Updating...</span></p>
+    </div>
+</div>
+<div id="admin-map"></div>
+</section>
+
+<section id="manage-trips" class="manage-trips-section">
+<div class="section-heading">
+    <div>
+        <p class="eyebrow">Trip Control</p>
+        <h3>Manage Trips</h3>
+    </div>
+    <span class="muted">Update status, driver duty, terminal times, and incidents.</span>
+</div>
+<form method="GET" class="admin-filter" aria-label="Filter trips">
+    <label for="trip-status">Show status</label>
+    <select id="trip-status" name="status" onchange="this.form.submit()">
+        <option value="All" {% if status_filter == 'All' %}selected{% endif %}>All trips</option>
+        {% for status in trip_statuses %}
+        <option value="{{ status }}" {% if status_filter == status %}selected{% endif %}>{{ status }}</option>
+        {% endfor %}
+    </select>
+</form>
+<div class="admin-trips-table-wrap">
+<table class="table manage-trips-table">
+    <thead>
+        <tr>
+            <th>Driver</th>
+            <th>Route</th>
+            <th><span>Terminal</span><span>Times</span></th>
+            <th>Status</th>
+            <th>Duty</th>
+            <th>Incident</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for t in trips %}
+        <tr>
+            <td><span class="muted">{{ t.driver_name }}</span></td>
+            <td>{{ t.route_from }} → {{ t.route_to }}</td>
+            <td class="terminal-times">
+                <span><strong>Scheduled: </strong>{{ t.departure_time }}</span>
+                <span><strong>Arrived: </strong>{{ t.terminal_arrival_at or 'Not recorded' }}</span>
+                <span><strong>Departed: </strong>{{ t.actual_departure_at or 'Not recorded' }}</span>
+                {% if t.terminal_interval_minutes is not none %}<span><strong>Interval</strong>{{ t.terminal_interval_minutes }} min</span>{% endif %}
+            </td>
+            <td><span class="badge badge-{{ t.status|lower|replace(' ', '-') }}">{{ t.status }}</span></td>
+            <td><span class="badge badge-{{ 'on-duty' if t.duty_status == 'ON DUTY' else 'off-duty' }}">{{ t.duty_status }}</span></td>
+            <td><span class="badge badge-{{ 'incident' if t.incident_status != 'Normal' else 'normal' }}">{{ t.incident_status }}</span>{% if t.incident_note %}<br><span class="muted">{{ t.incident_note }}</span>{% endif %}</td>
+            <td class="admin-actions">
+                {% if t.status == 'On Time' %}
+                <form method="POST" action="{{ url_for('admin_depart_trip', trip_id=t.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="btn btn-small btn-primary"><span class="button-icon" aria-hidden="true">▶</span>Depart</button>
+                </form>
+                {% endif %}
+                <form method="POST" action="{{ url_for('admin_update_status', trip_id=t.id) }}" class="inline-form admin-trip-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <label class="admin-trip-field"><span>Status</span><select name="status">
+                        <option value="On Time" {% if t.status == 'On Time' %}selected{% endif %}>On Time</option>
+                        <option value="Delayed" {% if t.status == 'Delayed' %}selected{% endif %}>Delayed</option>
+                        <option value="Departed" {% if t.status == 'Departed' %}selected{% endif %}>Departed</option>
+                        <option value="Arrived" {% if t.status == 'Arrived' %}selected{% endif %}>Arrived</option>
+                        <option value="Cancelled" {% if t.status == 'Cancelled' %}selected{% endif %}>Cancelled</option>
+                    </select></label>
+                    <label class="admin-trip-field"><span>Duty</span><select name="duty_status">
+                        <option value="ON DUTY" {% if t.duty_status == 'ON DUTY' %}selected{% endif %}>ON DUTY</option>
+                        <option value="OFF DUTY" {% if t.duty_status == 'OFF DUTY' %}selected{% endif %}>OFF DUTY</option>
+                    </select></label>
+                    <label class="admin-trip-field"><span>Delay (min)</span><input type="number" name="delay_minutes" min="0" value="{{ t.delay_minutes }}"></label>
+                    <label class="admin-trip-field"><span>Terminal Arrival</span><input type="text" name="terminal_arrival_at" placeholder="e.g. 08:30 AM" value="{{ t.terminal_arrival_at or '' }}"></label>
+                    <label class="admin-trip-field"><span>Interval (min)</span><input type="number" name="terminal_interval_minutes" min="0" value="{{ t.terminal_interval_minutes or '' }}"></label>
+                    <label class="admin-trip-field"><span>Incident</span><select name="incident_status">
+                        <option value="Normal" {% if t.incident_status == 'Normal' %}selected{% endif %}>Normal</option>
+                        <option value="Traffic / Delay" {% if t.incident_status == 'Traffic / Delay' %}selected{% endif %}>Traffic / Delay</option>
+                        <option value="Breakdown" {% if t.incident_status == 'Breakdown' %}selected{% endif %}>Breakdown</option>
+                    </select></label>
+                    <label class="admin-trip-field"><span>Incident Note</span><input type="text" name="incident_note" placeholder="Add a note" value="{{ t.incident_note or '' }}"></label>
+                    <button class="btn btn-small"><span class="button-icon" aria-hidden="true">↻</span>Update</button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+</section>
+
+<section class="admin-add-trip-section">
+<header class="admin-section-heading">
+    <div><p class="eyebrow">Route planning</p><h2>Add New Trip</h2></div>
+    <p>Enter the route, schedule, and driver details to add a trip.</p>
+</header>
+<form method="POST" action="{{ url_for('admin_add_trip') }}" class="card-form grid-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div><label>Vehicle Type</label>
+        <select name="vehicle_type"><option value="Van">Van</option></select></div>
+    <div><label>Plate Number</label><input type="text" name="plate_number" required></div>
+    <div><label>From</label><input type="text" name="route_from" required></div>
+    <div><label>To</label><input type="text" name="route_to" required></div>
+    <div><label>Departure Time</label><input type="text" name="departure_time" placeholder="e.g. 07:00 AM" required></div>
+    <div><label>Arrival Time</label><input type="text" name="arrival_time" placeholder="e.g. 09:00 AM" required></div>
+    <div><label>Total KM</label><input type="number" step="0.1" name="total_km" required></div>
+    <div><label>Start Latitude</label><input type="number" step="0.0001" name="start_lat" value="9.3390" placeholder="9.3390"></div>
+    <div><label>Start Longitude</label><input type="number" step="0.0001" name="start_lng" value="125.4780" placeholder="125.4780"></div>
+    <div><label>End Latitude</label><input type="number" step="0.0001" name="end_lat" value="8.9475" placeholder="8.9475"></div>
+    <div><label>End Longitude</label><input type="number" step="0.0001" name="end_lng" value="125.5406" placeholder="125.5406"></div>
+    <div><label>Driver Name</label><input type="text" name="driver_name" placeholder="e.g. Pedro Santos"></div>
+    <div><label>Driver Contact Number</label><input type="tel" name="driver_contact_number" placeholder="0917-000-0000"></div>
+    <div><label>Duty Status</label><select name="duty_status"><option>OFF DUTY</option><option>ON DUTY</option></select></div>
+    <div class="full-row"><button type="submit" class="btn btn-primary"><span class="button-icon" aria-hidden="true">＋</span>Add Trip</button></div>
+</form>
+</section>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const adminMap = L.map('admin-map').setView([9.339, 125.478], 8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OpenStreetMap contributors' }).addTo(adminMap);
+const adminMarkers = {};
+const adminRoutes = {};
+const adminRoutePaths = {};
+const adminRouteRequests = {};
+function adminIcon(type) { return L.divIcon({ className: 'vehicle-icon', html: type === 'Bus' ? '🚌' : '🚐', iconSize: [28, 28] }); }
+function adminDestinationLabel(trip) {
+    const routeFrom = (trip.route_from || '').toLowerCase();
+    const routeTo = (trip.route_to || '').toLowerCase();
+    if (routeFrom.includes('butuan') && routeTo.includes('cantilan')) {
+        return 'Cantilan';
+    }
+    return trip.route_to;
+}
+
+function adminPositionAlongPath(points, progress) {
+    if (!points || points.length === 0) return null;
+    if (points.length === 1) return points[0];
+    const lengths = [];
+    let total = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+        const length = Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+        lengths.push(length);
+        total += length;
+    }
+    if (total === 0) return points[0];
+    let target = total * Math.max(0, Math.min(100, progress)) / 100;
+    let travelled = 0;
+    for (let i = 0; i < lengths.length; i++) {
+        if (travelled + lengths[i] >= target) {
+            const ratio = lengths[i] === 0 ? 0 : (target - travelled) / lengths[i];
+            return [
+                points[i][0] + (points[i + 1][0] - points[i][0]) * ratio,
+                points[i][1] + (points[i + 1][1] - points[i][1]) * ratio,
+            ];
+        }
+        travelled += lengths[i];
+    }
+    return points[points.length - 1];
+}
+
+function loadAdminRoadRoute(trip) {
+    const key = `${trip.id}:${trip.start_lng},${trip.start_lat}:${trip.end_lng},${trip.end_lat}`;
+    if (adminRoutePaths[trip.id] || adminRouteRequests[key]) return;
+    adminRouteRequests[key] = true;
+    const url = `https://router.project-osrm.org/route/v1/driving/` +
+        `${trip.start_lng},${trip.start_lat};${trip.end_lng},${trip.end_lat}` +
+        `?overview=full&geometries=geojson`;
+
+    fetch(url).then(r => r.json()).then(result => {
+        if (!result.routes || !result.routes.length) return;
+        const points = result.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+        adminRoutePaths[trip.id] = points;
+        if (!adminRoutes[trip.id]) {
+            adminRoutes[trip.id] = L.polyline(points, {color: '#1a3c6e', weight: 5, opacity: 0.9}).addTo(adminMap);
+        } else {
+            adminRoutes[trip.id].setLatLngs(points);
+        }
+        if (!adminMarkers[trip.id]) {
+            adminMarkers[trip.id] = L.marker(adminPositionAlongPath(points, trip.progress), {
+                icon: adminIcon(trip.vehicle_type)
+            }).addTo(adminMap);
+        }
+    }).catch(() => { delete adminRouteRequests[key]; });
+}
+
+function refreshAdminMap() {
+    fetch('{{ url_for("api_admin_trips_live") }}').then(r => r.json()).then(data => {
+        data.forEach(t => {
+            const roadPath = t.route_points && t.route_points.length > 1
+                ? t.route_points
+                : adminRoutePaths[t.id];
+            const routePoints = roadPath && roadPath.length > 1
+                ? roadPath
+                : ((t.route_points && t.route_points.length > 1)
+                    ? t.route_points
+                    : [[t.start_lat, t.start_lng], [t.end_lat, t.end_lng]]);
+
+            if (!adminRoutes[t.id]) {
+                adminRoutes[t.id] = L.polyline(routePoints, {color: '#1a3c6e', weight: 5, opacity: 0.9}).addTo(adminMap);
+            }
+            if (!adminMarkers[t.id]) {
+                adminMarkers[t.id] = L.marker(adminPositionAlongPath(routePoints, t.progress), {
+                    icon: adminIcon(t.vehicle_type)
+                }).addTo(adminMap);
+            }
+
+            const markerPosition = roadPath && roadPath.length > 1
+                ? adminPositionAlongPath(roadPath, t.progress)
+                : [t.lat, t.lng];
+            const destination = adminDestinationLabel(t);
+            adminMarkers[t.id].setLatLng(markerPosition).bindPopup(`<b>${t.vehicle_type} ${t.plate_number}</b><br>From: ${t.route_from}<br>Destination: ${destination}<br>Driver: ${t.driver_name}<br>Contact: ${t.driver_contact_number || 'Not available'}<br>${t.duty_status}<br>Status: ${t.status}<br>Incident: ${t.incident_status}`);
+        });
+        document.getElementById('admin-last-updated').textContent = 'Last updated ' + new Date().toLocaleTimeString();
+    }).catch(() => { document.getElementById('admin-last-updated').textContent = 'Live update unavailable'; });
+}
+refreshAdminMap();
+setInterval(refreshAdminMap, 4000);
+</script>
+</div>
+{% endblock %}

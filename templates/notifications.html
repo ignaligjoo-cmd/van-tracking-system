@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+{% block content %}
+<div class="passenger-notifications-page">
+<header class="passenger-page-header">
+    <div>
+        <p class="eyebrow">Trip updates</p>
+        <h1>Notifications</h1>
+        <p>Stay informed about your active rides and important booking updates.</p>
+    </div>
+    <div class="passenger-header-mark" aria-hidden="true">●</div>
+</header>
+
+<section class="notification-section" aria-labelledby="current-trip-heading">
+<header class="notification-section-heading">
+    <div>
+        <p class="eyebrow">Live tracking</p>
+        <h2 id="current-trip-heading">Current Trip Status</h2>
+    </div>
+    <span class="notification-count">{{ active|length }} active</span>
+</header>
+{% if not active %}
+<div class="passenger-empty-state compact-empty-state">
+    <span class="passenger-empty-icon" aria-hidden="true">⌖</span>
+    <p>No active bookings right now.</p>
+</div>
+{% else %}
+<div class="status-cards current-trip-cards">
+    {% for a in active %}
+    <div class="status-card status-{{ a.trip_status|lower|replace(' ', '-') }}">
+        <div class="notification-trip-top">
+            <strong>{{ a.vehicle_type }}</strong>
+            <span class="badge badge-{{ a.trip_status|lower|replace(' ', '-') }}">
+                {% if a.trip_status == 'Delayed' %}
+                    Delayed by {{ a.delay_minutes }} minutes
+                {% else %}
+                    {{ a.trip_status }}
+                {% endif %}
+            </span>
+        </div>
+        <p class="notification-trip-route">{{ a.route_from }} <span aria-hidden="true">→</span> {{ a.route_to }}</p>
+        <p class="notification-trip-driver">Driver: {{ a.driver_name or 'Unassigned' }}</p>
+        <div class="ride-approach-update" aria-live="polite">
+            <span class="ride-approach-icon" aria-hidden="true">●</span>
+            <div>
+                <strong>{% if a.eta_minutes == 0 %}Arrived{% elif a.eta_minutes %}{{ a.eta_minutes }} min update{% else %}Waiting{% endif %}</strong>
+                <p>{{ a.approach_text }}</p>
+            </div>
+        </div>
+        <div class="ride-progress-track" aria-label="Trip progress">
+            <span style="width: {{ a.progress }}%"></span>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+</section>
+
+<section class="notification-section" aria-labelledby="notification-history-heading">
+<header class="notification-section-heading">
+    <div>
+        <p class="eyebrow">Recent activity</p>
+        <h2 id="notification-history-heading">Notification History</h2>
+    </div>
+    <span class="notification-count">{{ notifications|length }} updates</span>
+</header>
+{% if not notifications %}
+<div class="passenger-empty-state compact-empty-state">
+    <span class="passenger-empty-icon" aria-hidden="true">●</span>
+    <p>No notifications yet.</p>
+</div>
+{% else %}
+<ul class="notif-list">
+    {% for n in notifications %}
+    <li>
+        <span class="notification-history-icon" aria-hidden="true">•</span>
+        <span class="notif-msg">{{ n.message }}</span>
+        <time class="notif-time">{{ n.created_at }}</time>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+</section>
+</div>
+<script>
+setInterval(() => window.location.reload(), 30000);
+</script>
+{% endblock %}

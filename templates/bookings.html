@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}My Bookings{% endblock %}
+{% block content %}
+<div class="passenger-bookings-page">
+<header class="passenger-page-header">
+    <div>
+        <p class="eyebrow">Travel history</p>
+        <h1>My Bookings</h1>
+        <p>Review your trip details, payment, and booking status in one place.</p>
+    </div>
+    <div class="passenger-header-stat" aria-label="{{ bookings|length }} total bookings">
+        <strong>{{ bookings|length }}</strong>
+        <span>Total bookings</span>
+    </div>
+</header>
+
+{% if not bookings %}
+<section class="passenger-empty-state">
+    <span class="passenger-empty-icon" aria-hidden="true">▣</span>
+    <h2>No bookings yet</h2>
+    <p>Your booked rides will appear here. Find a route and reserve a seat to get started.</p>
+    <a class="btn btn-primary" href="{{ url_for('schedule') }}">Explore trips</a>
+</section>
+{% else %}
+<p class="refund-policy" role="note"><strong>NON-REFUNDABLE</strong> — Cancelled bookings are not eligible for a fare refund. Pending bookings may be cancelled within 30 minutes after booking; confirmed bookings cannot be cancelled.</p>
+<div class="booking-table-wrap">
+<table class="table booking-history-table">
+    <thead>
+        <tr>
+            <th>Driver</th><th>Ride Date</th><th>Route</th><th>Boarding → Drop-off</th><th>Fare</th>
+            <th>Payment</th><th>Seat</th><th>Trip Status</th><th>Booking Status</th>
+            <th>Cancellation Window</th><th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for b in bookings %}
+        <tr>
+            <td><strong>{{ b.driver_name or 'Unassigned' }}</strong>{% if b.driver_contact_number %}<br><a href="tel:{{ b.driver_contact_number|replace(' ', '')|replace('-', '') }}">Call {{ b.driver_contact_number }}</a>{% endif %}</td>
+            <td>{{ b.ride_date or b.booked_at[:10] }}</td>
+            <td>{{ b.route_from }} → {{ b.route_to }}</td>
+            <td>{% if b.boarding_point or b.dropoff_point %}{{ b.boarding_point or 'Not provided' }} → {{ b.dropoff_point or 'Not provided' }}{% else %}{{ b.km_from }} → {{ b.km_to }}{% endif %}</td>
+            <td>₱{{ '%.2f'|format(b.fare) }}</td>
+            <td>{{ b.payment_method }}<br><small>{{ b.payment_status }}</small></td>
+            <td>#{{ b.seat_no }}</td>
+            <td>
+                <span class="badge badge-{{ 'delayed' if b.trip_status == 'Delayed' else 'ontime' }}">
+                    {{ b.trip_status }}{% if b.trip_status == 'Delayed' %} (+{{ b.delay_minutes }} min){% endif %}
+                </span>
+            </td>
+            <td><span class="badge badge-{{ b.status|lower }}">{{ b.status }}</span></td>
+            <td>
+                {% if b.status == 'Pending' %}
+                <div class="cancellation-countdown"
+                     data-booked-at="{{ b.booked_at }}"
+                     data-trip-status="{{ b.trip_status }}"
+                     data-ride-date="{{ b.ride_date or b.booked_at[:10] }}"
+                     data-departure-time="{{ b.departure_time }}">
+                    <strong class="countdown-time">Calculating...</strong>
+                    <small class="countdown-label">Cancellation available</small>
+                </div>
+                {% elif b.status == 'Confirmed' %}
+                <span class="muted">Confirmed by driver - cancellation locked</span>
+                {% elif b.status == 'Cancelled' %}
+                <span class="muted">Booking cancelled</span>
+                {% else %}
+                <span class="muted">No longer cancellable</span>
+                {% endif %}
+            </td>
+            <td>
+                {% if b.status == 'Confirmed' and b.trip_status == 'Arrived' %}
+                    {% if b.existing_rating %}
+                    <div class="driver-rating-submitted"><strong>Rated {{ b.existing_rating }} / 5</strong>{% if b.existing_feedback %}<br><small>{{ b.existing_feedback }}</small>{% endif %}</div>
+                    {% else %}
+                    <form method="POST" action="{{ url_for('rate_driver', booking_id=b.id) }}" class="driver-rating-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <label>Rate driver</label>
+                        <div class="star-rating">
+                            {% for star in (5,4,3,2,1) %}
+                            <input type="radio" id="star-{{ b.id }}-{{ star }}" name="rating" value="{{ star }}" required>
+                            <label for="star-{{ b.id }}-{{ star }}" title="{{ star }} stars">★</label>
+                            {% endfor %}
+                        </div>
+                        <input type="text" name="feedback" maxlength="300" placeholder="Write feedback...">
+                        <button type="submit" class="btn btn-small btn-primary">Submit Rating</button>
+                    </form>
+                    {% endif %}
+                {% endif %}
+                <a class="btn btn-small btn-outline" href="{{ url_for('booking_receipt', booking_id=b.id) }}"><span class="button-icon" aria-hidden="true">⎙</span>Receipt</a>
+                {% if b.status == 'Pending' %}
+                <form method="POST" action="{{ url_for('cancel_booking', booking_id=b.id) }}" class="cancel-booking-form" onsubmit="return confirm('Cancel this pending booking? This booking is NON-REFUNDABLE.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-small btn-danger cancel-booking-button"><span class="button-icon" aria-hidden="true">×</span>Cancel</button>
+                </form>
+                {% endif %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+<script>
+function parseBookedAt(bookedAtText) {
+    const bookedAt = new Date(String(bookedAtText).replace(' ', 'T') + 'Z');
+    return Number.isNaN(bookedAt.getTime()) ? null : bookedAt;
+}
+
+function formatCountdown(milliseconds) {
+    const totalSeconds = Math.max(0, Math.ceil(milliseconds / 1000));
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+function parseScheduledDeparture(rideDate, departureTime) {
+    const match = String(departureTime).match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match || !/^\d{4}-\d{2}-\d{2}$/.test(String(rideDate))) return null;
+
+    let hours = Number(match[1]) % 12;
+    if (match[3].toUpperCase() === 'PM') hours += 12;
+    const departure = new Date(`${rideDate}T00:00:00`);
+    departure.setHours(hours, Number(match[2]), 0, 0);
+    return Number.isNaN(departure.getTime()) ? null : departure;
+}
+
+function updateCancellationCountdowns() {
+    document.querySelectorAll('.cancellation-countdown').forEach((countdown) => {
+        const bookedAt = parseBookedAt(countdown.dataset.bookedAt);
+        const scheduledDeparture = parseScheduledDeparture(countdown.dataset.rideDate, countdown.dataset.departureTime);
+        const tripStatus = countdown.dataset.tripStatus;
+        const row = countdown.closest('tr');
+        const cancelButton = row?.querySelector('.cancel-booking-button');
+        const timeElement = countdown.querySelector('.countdown-time');
+        const labelElement = countdown.querySelector('.countdown-label');
+
+        if (!bookedAt || !scheduledDeparture) {
+            timeElement.textContent = 'Unavailable';
+            labelElement.textContent = 'Schedule information unavailable';
+            if (cancelButton) cancelButton.disabled = true;
+            return;
+        }
+
+        const cancelDeadline = new Date(Math.min(
+            bookedAt.getTime() + 30 * 60 * 1000,
+            scheduledDeparture.getTime()
+        ));
+        const now = new Date();
+        const cancelledTrip = ['Departed', 'Arrived', 'Cancelled'].includes(tripStatus);
+
+        if (cancelledTrip) {
+            timeElement.textContent = 'Closed';
+            labelElement.textContent = 'Trip already started';
+            if (cancelButton) cancelButton.disabled = true;
+        } else if (now >= cancelDeadline) {
+            timeElement.textContent = '00:00:00';
+            labelElement.textContent = now >= scheduledDeparture ? 'Departure time passed' : 'Cancellation window closed';
+            if (cancelButton) cancelButton.disabled = true;
+        } else {
+            timeElement.textContent = formatCountdown(cancelDeadline - now);
+            labelElement.textContent = 'Until cancellation closes';
+            if (cancelButton) cancelButton.disabled = false;
+        }
+    });
+}
+
+updateCancellationCountdowns();
+setInterval(updateCancellationCountdowns, 1000);
+</script>
+{% endif %}
+</div>
+{% endblock %}

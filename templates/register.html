@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<section class="login-shell register-shell">
+    <div class="login-intro">
+        <span class="login-kicker">Start your journey</span>
+        <h1>Your seat is waiting.</h1>
+        <p>Create a passenger account to discover routes, book trips, and follow your travel plans.</p>
+        <div class="route-line" aria-hidden="true">
+            <span></span><i></i><span></span><i></i><span></span>
+        </div>
+        <p class="login-note">Quick to join. Easy to travel.</p>
+    </div>
+
+    <div class="auth-card">
+        <div class="auth-heading">
+            <span class="auth-mark" aria-hidden="true">C</span>
+            <div>
+                <p class="eyebrow">Passenger account</p>
+                <h2>Create your account</h2>
+            </div>
+        </div>
+        <form method="POST" id="register-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label for="full-name">Full Name</label>
+            <input type="text" id="full-name" name="full_name" placeholder="Enter your full name" autocomplete="name" required>
+
+            <label for="passenger-contact-number">Contact Number</label>
+            <input type="tel" id="passenger-contact-number" name="contact_number" autocomplete="tel" placeholder="0917-000-0000" required>
+
+            <label for="passenger-email">Email Address</label>
+            <input type="email" id="passenger-email" name="email" autocomplete="email" placeholder="name@example.com" maxlength="254" required>
+
+            <label for="register-username">Username</label>
+            <input type="text" id="register-username" name="username" placeholder="Choose a username" autocomplete="username" required>
+
+            <label for="register-password">Password</label>
+            <div class="password-field">
+                <input type="password" id="register-password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" maxlength="128" required>
+                <button type="button" class="password-toggle" id="register-password-toggle" aria-label="Show password">Show</button>
+            </div>
+
+            <button type="submit" class="btn btn-primary login-submit" id="register-submit">
+                 <span class="button-icon" aria-hidden="true">＋</span><span class="button-label">Create Account</span>
+                <span class="button-spinner" aria-hidden="true"></span>
+            </button>
+        </form>
+        <p class="muted auth-register">Already registered? <a href="{{ url_for('login') }}">Back to login</a></p>
+    </div>
+</section>
+
+<script>
+const registerPassword = document.getElementById('register-password');
+const registerPasswordToggle = document.getElementById('register-password-toggle');
+const registerForm = document.getElementById('register-form');
+const registerSubmit = document.getElementById('register-submit');
+
+registerPasswordToggle.addEventListener('click', () => {
+    const showingPassword = registerPassword.type === 'text';
+    registerPassword.type = showingPassword ? 'password' : 'text';
+    registerPasswordToggle.textContent = showingPassword ? 'Show' : 'Hide';
+    registerPasswordToggle.setAttribute('aria-label', showingPassword ? 'Show password' : 'Hide password');
+});
+
+registerForm.addEventListener('submit', () => {
+    if (!registerForm.checkValidity()) return;
+    registerSubmit.classList.add('is-loading');
+    registerSubmit.querySelector('.button-label').textContent = 'Creating account...';
+    registerSubmit.disabled = true;
+});
+</script>
+{% endblock %}

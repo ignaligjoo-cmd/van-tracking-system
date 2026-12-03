@@ -1,0 +1,300 @@
+{% extends "base.html" %}
+{% block title %}Schedule of Trips{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+{% block content %}
+<section class="passenger-welcome" aria-labelledby="passenger-welcome-title">
+    <div class="passenger-welcome-copy">
+        <p class="passenger-welcome-kicker">Your passenger dashboard</p>
+        <h1 id="passenger-welcome-title">Welcome to CarTrack!</h1>
+        <p class="passenger-welcome-greeting">Hello, {{ session.full_name }}! <span aria-hidden="true">👋</span></p>
+        <p>Welcome aboard to CarTrack, your reliable travel companion. We're here to make your journeys safer, easier, and more convenient.</p>
+        <p>Book your ride, track your vehicle in real time, monitor your trip status, and stay updated with important travel notifications.</p>
+        <p>Your journey matters to us. Sit back, relax, and let CarTrack take you where you need to go!</p>
+        <p class="passenger-welcome-tagline">Travel smarter. Travel safer. Travel with CarTrack.</p>
+    </div>
+    <div class="passenger-welcome-mark" aria-hidden="true">
+        <span>🚐</span>
+        <i></i><i></i><i></i>
+    </div>
+</section>
+
+<h2>Schedule of Trips</h2>
+<p class="muted">Vehicle positions are simulated for this prototype; ETA is estimated and adjusts with delays.</p>
+
+<div class="booking-guide">
+    <div class="booking-guide-header">
+        <span class="eyebrow">Quick guide</span>
+        <h3>How to book a ride</h3>
+    </div>
+    <ol class="booking-steps">
+        <li>
+            <span class="step-number">1</span>
+            <div>
+                <strong>Pick your trip</strong>
+                <p>Choose the route and vehicle that matches your trip.</p>
+            </div>
+        </li>
+        <li>
+            <span class="step-number">2</span>
+            <div>
+                <strong>Review the trip details</strong>
+                <p>Check the route, ETA, and status before confirming your booking.</p>
+            </div>
+        </li>
+        <li>
+            <span class="step-number">3</span>
+            <div>
+                <strong>Book and confirm</strong>
+                <p>Click Book, select one or more seats, review the total fare, and submit. All selected seats will be booked under your account.</p>
+            </div>
+        </li>
+    </ol>
+</div>
+
+<section class="driver-leaderboard" aria-labelledby="driver-leaderboard-title">
+    <header class="driver-leaderboard-heading">
+        <div>
+            <p class="eyebrow">Passenger feedback</p>
+            <h2 id="driver-leaderboard-title">Top-Rated Drivers</h2>
+            <p>Compare ratings from passengers who have completed their rides.</p>
+        </div>
+        <span class="leaderboard-badge" aria-hidden="true">★</span>
+    </header>
+    {% if top_drivers %}
+    <div class="driver-leaderboard-grid">
+        {% for driver in top_drivers %}
+        <article class="driver-leaderboard-card">
+            <span class="driver-leaderboard-rank" aria-label="Rank {{ loop.index }}">{{ '%02d'|format(loop.index) }}</span>
+            <div class="driver-leaderboard-details">
+                <h3>{{ driver.driver_name }}</h3>
+                <div class="driver-leaderboard-rating">
+                    <span class="driver-leaderboard-stars" aria-label="{{ driver.stars }} out of 5 stars">
+                        {{ '★' * driver.stars }}<span>{{ '★' * (5 - driver.stars) }}</span>
+                    </span>
+                    <strong>{{ '%.1f'|format(driver.average_rating) }}<small>/ 5</small></strong>
+                </div>
+                <p>{{ driver.rating_count }} passenger {% if driver.rating_count == 1 %}rating{% else %}ratings{% endif %}</p>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="driver-leaderboard-empty">
+        <span aria-hidden="true">★</span>
+        <p>Driver ratings will appear here after passengers review completed rides.</p>
+    </div>
+    {% endif %}
+</section>
+
+<div id="map"></div>
+
+<section class="trip-list-section" aria-labelledby="available-trips-title">
+    <header class="trip-list-heading">
+        <div>
+            <p class="eyebrow">Find your next ride</p>
+            <h2 id="available-trips-title">Available Trips</h2>
+        </div>
+        <div class="trip-list-meta">
+            <span class="trip-results-count">{{ trips|length }} trips</span>
+            <span id="last-updated" class="trip-live-status">Updating...</span>
+        </div>
+    </header>
+    <div class="schedule-trips-wrap">
+        <table class="table schedule-trips-table">
+            <thead>
+                <tr>
+                    <th>Vehicle</th><th>Driver</th><th>Route</th>
+                    <th>Status</th><th>ETA</th><th></th>
+                </tr>
+            </thead>
+            <tbody id="trip-table-body">
+                {% for t in trips %}
+                <tr id="trip-row-{{ t.id }}">
+                    <td><span class="trip-vehicle-type">{{ t.vehicle_type }}</span></td>
+                    <td><strong class="trip-driver-name">{{ t.driver_name or 'Unassigned' }}</strong></td>
+                    <td>
+                        <span class="trip-route">
+                            <span>{{ t.route_from }}</span><span class="trip-route-arrow" aria-hidden="true">→</span><span>{{ t.route_to }}</span>
+                        </span>
+                    </td>
+                    <td><span class="badge badge-{{ t.status|lower|replace(' ', '-') }}" id="status-{{ t.id }}">{{ t.status }}</span></td>
+                    <td><span class="trip-eta" id="eta-{{ t.id }}">{{ t.eta_minutes }} min</span></td>
+                    <td>
+                        {% if t.status in ('Departed', 'Arrived') or t.booking_closed %}
+                        <span class="trip-closed">{{ 'Departed' if t.booking_closed else t.status }}</span>
+                        {% else %}
+                        <a class="btn btn-small" href="{{ url_for('book_trip', trip_id=t.id) }}"><span class="button-icon" aria-hidden="true">＋</span>Book</a>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="trip-empty-state">There are no trips scheduled right now.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<script>
+const map = L.map('map').setView([9.339, 125.478], 8);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const markers = {};
+const routeLines = {};
+const routePaths = {};
+const routeRequests = {};
+const lastUpdated = document.getElementById('last-updated');
+
+function statusClass(status) {
+    return status.toLowerCase().replaceAll(' ', '-');
+}
+
+function vehicleIcon(type) {
+    return L.divIcon({
+        className: 'vehicle-icon',
+        html: type === 'Bus' ? '🚌' : '🚐',
+        iconSize: [28, 28],
+    });
+}
+
+function destinationLabel(trip) {
+    const routeFrom = (trip.route_from || '').toLowerCase();
+    const routeTo = (trip.route_to || '').toLowerCase();
+    if (routeFrom.includes('butuan') && routeTo.includes('cantilan')) {
+        return 'Cantilan';
+    }
+    return trip.route_to;
+}
+
+function loadRoadRoute(trip) {
+    const key = `${trip.id}:${trip.start_lng},${trip.start_lat}:${trip.end_lng},${trip.end_lat}`;
+    if (routePaths[trip.id] || routeRequests[key]) return;
+    routeRequests[key] = true;
+
+    const url = `https://router.project-osrm.org/route/v1/driving/` +
+        `${trip.start_lng},${trip.start_lat};${trip.end_lng},${trip.end_lat}` +
+        `?overview=full&geometries=geojson`;
+
+    fetch(url)
+        .then(response => response.json())
+        .then(result => {
+            if (!result.routes || !result.routes.length) return;
+            const points = result.routes[0].geometry.coordinates
+                .map(([lng, lat]) => [lat, lng]);
+            routePaths[trip.id] = points;
+
+            if (!routeLines[trip.id]) {
+                routeLines[trip.id] = L.polyline(points, {
+                    color: '#2563a6', weight: 5, opacity: 0.9
+                }).addTo(map);
+            } else {
+                routeLines[trip.id].setLatLngs(points);
+            }
+
+            if (!markers[trip.id]) {
+                markers[trip.id] = L.marker(positionAlongPath(points, trip.progress), {
+                    icon: vehicleIcon(trip.vehicle_type)
+                }).addTo(map);
+            }
+        })
+        .catch(() => {
+            delete routeRequests[key];
+        });
+}
+
+function positionAlongPath(points, progress) {
+    if (!points || points.length === 0) return null;
+    if (points.length === 1) return points[0];
+
+    const lengths = [];
+    let total = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+        const length = Math.hypot(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]);
+        lengths.push(length);
+        total += length;
+    }
+    if (total === 0) return points[0];
+
+    let target = total * Math.max(0, Math.min(100, progress)) / 100;
+    let travelled = 0;
+    for (let i = 0; i < lengths.length; i++) {
+        if (travelled + lengths[i] >= target) {
+            const ratio = lengths[i] === 0 ? 0 : (target - travelled) / lengths[i];
+            return [
+                points[i][0] + (points[i + 1][0] - points[i][0]) * ratio,
+                points[i][1] + (points[i + 1][1] - points[i][1]) * ratio,
+            ];
+        }
+        travelled += lengths[i];
+    }
+    return points[points.length - 1];
+}
+
+function refreshTrips() {
+    fetch("{{ url_for('api_trips_live') }}")
+        .then(r => r.json())
+        .then(data => {
+            data.forEach(t => {
+                const roadPath = t.route_points && t.route_points.length > 1
+                    ? t.route_points
+                    : routePaths[t.id];
+                const routePoints = roadPath && roadPath.length > 1
+                    ? roadPath
+                    : ((t.route_points && t.route_points.length > 1)
+                        ? t.route_points
+                        : [[t.start_lat, t.start_lng], [t.end_lat, t.end_lng]]);
+
+                if (!markers[t.id]) {
+                    if (!routeLines[t.id]) {
+                        routeLines[t.id] = L.polyline(routePoints,
+                            {color: '#2563a6', weight: 5, opacity: 0.9}).addTo(map);
+                    }
+                    L.marker(routePoints[0]).addTo(map).bindPopup(t.route_from);
+                    L.marker(routePoints[routePoints.length - 1]).addTo(map)
+                        .bindPopup(destinationLabel(t));
+                    markers[t.id] = L.marker(positionAlongPath(routePoints, t.progress), {
+                        icon: vehicleIcon(t.vehicle_type)
+                    }).addTo(map);
+                }
+
+                const markerPosition = roadPath && roadPath.length > 1
+                    ? positionAlongPath(roadPath, t.progress)
+                    : [t.lat, t.lng];
+                markers[t.id].setLatLng(markerPosition);
+                markers[t.id].bindPopup(
+                    `<b>${t.vehicle_type}</b><br>Driver: ${t.driver_name || 'Unassigned'}<br>${t.route_from} → ${t.route_to}` +
+                    `<br>Status: ${t.status}<br>ETA: ${t.eta_minutes} min` +
+                    (t.driver_name ? `<br>Driver: ${t.driver_name}` : '') +
+                    (t.driver_contact_number ? `<br>Call: ${t.driver_contact_number}` : '')
+                );
+
+                const statusEl = document.getElementById('status-' + t.id);
+                if (statusEl) {
+                    statusEl.textContent = t.status;
+                    statusEl.className = 'badge badge-' + statusClass(t.status);
+                }
+                const etaEl = document.getElementById('eta-' + t.id);
+                if (etaEl) etaEl.textContent = t.eta_minutes + ' min';
+
+                const actionCell = document.getElementById('trip-row-' + t.id)?.querySelector('td:last-child');
+                if (actionCell && t.booking_closed && t.status !== 'Departed' && t.status !== 'Arrived') {
+                    actionCell.innerHTML = '<span class="trip-closed">Departed</span>';
+                }
+
+            });
+            lastUpdated.textContent = 'Last updated ' + new Date().toLocaleTimeString();
+        })
+        .catch(() => {
+            lastUpdated.textContent = 'Live update unavailable';
+        });
+}
+
+refreshTrips();
+setInterval(refreshTrips, 4000);
+</script>
+{% endblock %}

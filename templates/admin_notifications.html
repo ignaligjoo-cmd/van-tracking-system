@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Admin Notifications{% endblock %}
+{% block content %}
+<div class="admin-notifications-page">
+<header class="admin-page-header">
+    <div>
+        <p class="eyebrow">Operations alerts</p>
+        <h1>Vehicle Notifications</h1>
+        <p>Route arrivals, delays, traffic, and breakdown reports for admin review.</p>
+    </div>
+    <div class="admin-page-count">
+        <strong>{{ notifications|length }}</strong>
+        <span>Alerts</span>
+    </div>
+</header>
+{% if not notifications %}
+<section class="admin-empty-state">
+    <span class="admin-empty-icon" aria-hidden="true">●</span>
+    <h2>No vehicle alerts yet</h2>
+    <p>Driver status updates and incident reports will appear here.</p>
+</section>
+{% else %}
+<ul class="notif-list admin-notification-list">
+    {% for n in notifications %}
+    <li>
+        <span class="admin-notification-icon" aria-hidden="true">!</span>
+        <span class="notif-msg">{{ n.message }}</span>
+        <time class="notif-time">{{ n.created_at }}</time>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+</div>
+{% endblock %}

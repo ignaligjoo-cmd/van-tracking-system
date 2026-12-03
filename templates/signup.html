@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Sign Up{% endblock %}
+{% block content %}
+<section class="login-shell signup-shell">
+    <div class="login-intro">
+        <span class="login-kicker">Join CarTrack</span>
+        <h1>Choose how you want to get started.</h1>
+        <p>Sign up as a passenger to book rides, or as a driver to manage your trips.</p>
+        <div class="route-line" aria-hidden="true">
+            <span></span><i></i><span></span><i></i><span></span>
+        </div>
+    </div>
+
+    <div class="auth-card signup-card">
+        <div class="auth-heading">
+            <span class="auth-mark" aria-hidden="true">C</span>
+            <div>
+                <p class="eyebrow">Create an account</p>
+                <h2>Sign up as</h2>
+            </div>
+        </div>
+        <p class="login-form-intro">Choose the account that matches how you'll use CarTrack.</p>
+        <div class="signup-options">
+            <a class="signup-role signup-role-primary" href="{{ url_for('register') }}">
+                <span class="signup-role-icon" aria-hidden="true">♙</span>
+                <span class="signup-role-copy">
+                    <strong>Passenger</strong>
+                    <small>Book trips and track reservations</small>
+                </span>
+                <span class="signup-role-arrow" aria-hidden="true">→</span>
+            </a>
+            <a class="signup-role" href="{{ url_for('register_driver') }}">
+                <span class="signup-role-icon" aria-hidden="true">🚐</span>
+                <span class="signup-role-copy">
+                    <strong>Driver</strong>
+                    <small>Manage routes and trip activity</small>
+                </span>
+                <span class="signup-role-arrow" aria-hidden="true">→</span>
+            </a>
+        </div>
+        <p class="muted auth-register">Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
+    </div>
+</section>
+{% endblock %}

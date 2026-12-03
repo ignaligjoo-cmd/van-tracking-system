@@ -1,0 +1,366 @@
+{% extends "base.html" %}
+{% block title %}Book Trip{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+{% block content %}
+<section class="booking-page">
+    <header class="booking-hero">
+        <div class="booking-hero-top">
+            <p class="booking-kicker">Your next ride starts here</p>
+            <a class="booking-back-link" href="{{ url_for('schedule') }}"><span aria-hidden="true">←</span> Back to schedule</a>
+        </div>
+        <h1>Book your ride</h1>
+        <div class="booking-route">
+            <span>{{ trip.route_from }}</span>
+            <span class="booking-route-arrow" aria-hidden="true">→</span>
+            <span>{{ trip.route_to }}</span>
+        </div>
+        <div class="booking-trip-facts">
+            <div class="booking-trip-fact">
+                <span aria-hidden="true">🚐</span>
+                <div><small>Vehicle</small><strong>{{ trip.vehicle_type }}</strong></div>
+            </div>
+            <div class="booking-trip-fact">
+                <span aria-hidden="true">↗</span>
+                <div><small>Route distance</small><strong>{{ trip.total_km }} km</strong></div>
+            </div>
+            <div class="booking-trip-fact">
+                <span aria-hidden="true">✦</span>
+                <div>
+                    <small>Driver</small>
+                    <strong>
+                        {% if trip.driver_name %}{{ trip.driver_name }}{% else %}Not assigned yet{% endif %}
+                        {% if trip.driver_contact_number %}
+                        <a class="booking-driver-phone" href="tel:{{ trip.driver_contact_number|replace(' ', '')|replace('-', '') }}">{{ trip.driver_contact_number }}</a>
+                        {% endif %}
+                    </strong>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <form method="POST" class="card-form booking-form" id="booking-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="booking-form-heading">
+            <div>
+                <p class="booking-kicker">A few quick steps</p>
+                <h2>Plan your trip</h2>
+                <p>Choose your boarding and drop-off points, seats, and payment method.</p>
+            </div>
+            <span class="booking-secure-note"><span aria-hidden="true">✓</span> Review before confirming</span>
+        </div>
+
+        <section class="booking-section" aria-labelledby="booking-route-heading">
+            <div class="booking-section-heading">
+                <span class="booking-step">01</span>
+                <div>
+                    <h3 id="booking-route-heading">Your route</h3>
+                    <p>Pin the exact boarding and drop-off locations on the map.</p>
+                </div>
+            </div>
+            <div class="booking-ride-date">
+                <label for="ride_date">Ride date</label>
+                <input type="date" id="ride_date" name="ride_date" required>
+                <small>Choose the date you plan to take this trip.</small>
+            </div>
+            <div class="booking-location-panel">
+                <div class="booking-location-toolbar">
+                    <div class="booking-location-mode" aria-label="Location pin mode">
+                        <button type="button" class="location-mode-button is-active" id="select-board-btn"><span>A</span><strong>Boarding Point</strong></button>
+                        <button type="button" class="location-mode-button" id="select-dropoff-btn"><span>B</span><strong>Drop-off Point</strong></button>
+                    </div>
+                    <button type="button" class="btn btn-small btn-outline" id="use-location-btn">Use My Live GPS</button>
+                </div>
+            <div id="boarding-map" class="booking-location-map" aria-label="Map for selecting boarding and drop-off points"></div>
+            <div class="booking-location-summary">
+                <div><span><strong>A</strong> Boarding Point</span><strong id="boarding-summary" role="status" aria-live="polite">Not pinned</strong></div>
+                <div><span><strong>B</strong> Drop-off Point</span><strong id="dropoff-summary" role="status" aria-live="polite">Not pinned</strong></div>
+                <div class="pin-distance-card"><span>Pin-to-pin distance</span><strong id="pin-distance" role="status" aria-live="polite">0.00 km</strong></div>
+            </div>
+            <input type="hidden" id="boarding_point" name="boarding_point">
+            <input type="hidden" id="dropoff_point" name="dropoff_point">
+            <input type="hidden" id="boarding_lat" name="boarding_lat">
+            <input type="hidden" id="boarding_lng" name="boarding_lng">
+            <input type="hidden" id="dropoff_lat" name="dropoff_lat">
+            <input type="hidden" id="dropoff_lng" name="dropoff_lng">
+            <input type="hidden" id="distance_km" name="distance_km">
+            </div>
+            <p class="form-error" id="booking-error" role="alert" aria-live="polite"></p>
+        </section>
+
+        <fieldset class="seat-picker booking-section booking-seat-section">
+            <legend><span class="booking-step">02</span> Choose your seats</legend>
+            <p class="booking-section-description">{{ trip.vehicle_type }} · {{ passenger_seats|length }} passenger seats. Select one or more seats; all will be booked under your account.</p>
+            <div class="seat-diagram-scroll">
+                <div class="seat-image-wrap">
+                    <img class="seat-diagram" src="{{ url_for('static', filename='images/1.jpg') }}" alt="Seat layout for the vehicle">
+                    {% for seat in passenger_seats %}
+                    {% set position = seat_positions[seat - 1] %}
+                    <span class="seat-image-highlight" data-seat-image="{{ seat }}" style="left: {{ position[0] }}%; top: {{ position[1] }}%;" aria-hidden="true">{{ seat }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="seat-layout" role="group" aria-label="Choose one or more available passenger seats">
+                {% for seat in passenger_seats %}
+                <label class="seat{% if seat in occupied_seats %} seat-occupied{% endif %}">
+                    <input type="checkbox" name="seat_nos" value="{{ seat }}" {% if seat in occupied_seats %}disabled{% endif %}>
+                    <span aria-label="Seat {{ seat }}{% if seat in occupied_seats %}, booked{% else %}, available{% endif %}">{{ seat }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <p class="booking-selected-seats" id="booking-seat-summary" aria-live="polite">No seats selected yet.</p>
+            <div class="seat-legend"><span><i class="seat-dot available"></i>Available</span><span><i class="seat-dot occupied"></i>Booked</span></div>
+        </fieldset>
+
+        <fieldset class="seat-picker payment-picker booking-section" aria-labelledby="booking-payment-heading">
+            <div class="booking-section-heading booking-payment-heading">
+                <span class="booking-step">03</span>
+                <div>
+                    <h3 id="booking-payment-heading">Payment method</h3>
+                    <p>Choose how you’d like to pay for your ride.</p>
+                </div>
+            </div>
+            <div class="payment-options">
+                <label><input type="radio" name="payment_method" value="Cash" checked><span><i aria-hidden="true">💵</i><strong>Cash</strong><small>Pay at boarding</small></span></label>
+                <label><input type="radio" name="payment_method" value="GCash"><span><i aria-hidden="true">📱</i><strong>GCash</strong><small>Pending verification</small></span></label>
+                <label><input type="radio" name="payment_method" value="PayPal"><span><i aria-hidden="true">💳</i><strong>PayPal</strong><small>Pending verification</small></span></label>
+                <label><input type="radio" name="payment_method" value="Bank Transfer"><span><i aria-hidden="true">🏦</i><strong>Bank transfer</strong><small>Pending verification</small></span></label>
+            </div>
+            <p class="muted" role="note">Online payment methods are recorded for demo purposes only; CarTrack does not process payments.</p>
+            <div id="payment-reference-wrap" hidden>
+                <label for="payment_reference">Payment reference / transaction number</label>
+                <input type="text" id="payment_reference" name="payment_reference" maxlength="100" placeholder="Enter reference number">
+            </div>
+        </fieldset>
+
+        <div class="fare-box booking-fare-summary" data-base-fare="{{ base_fare }}" data-rate-per-km="{{ rate_per_km }}" aria-live="polite">
+            <div class="booking-fare-lines">
+                <div class="booking-fare-row">
+                    <span class="booking-fare-label">Fare per seat</span>
+                    <strong id="fare-amount">₱0.00</strong>
+                </div>
+                <div class="booking-fare-row booking-fare-total">
+                    <span>Total for <strong id="fare-seat-count">0</strong> seats</span>
+                    <strong id="fare-total-amount">₱0.00</strong>
+                </div>
+            </div>
+            <p>Base fare ₱{{ '%.2f'|format(base_fare) }} + ₱{{ '%.2f'|format(rate_per_km) }} per kilometer</p>
+        </div>
+
+        <p class="refund-policy booking-refund-policy" role="note"><strong>Cancellation policy</strong><span>Pending bookings may be cancelled within 30 minutes after booking and only before departure. Confirmed bookings cannot be cancelled. Cancellations are non-refundable.</span></p>
+
+        <div class="booking-actions">
+            <button type="submit" class="btn btn-primary" id="booking-submit"><span class="button-icon" aria-hidden="true">✓</span>Request booking</button>
+            <a href="{{ url_for('schedule') }}" class="btn btn-outline"><span class="button-icon" aria-hidden="true">←</span>Keep browsing</a>
+        </div>
+    </form>
+</section>
+
+<script>
+const rideDateInput = document.getElementById('ride_date');
+if (rideDateInput) {
+    const today = new Date();
+    const localToday = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    rideDateInput.min = localToday;
+    rideDateInput.value = localToday;
+}
+
+const fareBox = document.querySelector('.fare-box');
+const baseFare = Number(fareBox.dataset.baseFare);
+const ratePerKm = Number(fareBox.dataset.ratePerKm);
+let pinMode = 'boarding';
+let boardingPin = null;
+let dropoffPin = null;
+let boardingMarker = null;
+let dropoffMarker = null;
+let routeLine = null;
+let distanceKm = 0;
+
+const bookingMap = L.map('boarding-map').setView([{{ trip.start_lat }}, {{ trip.start_lng }}], 10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap contributors'
+}).addTo(bookingMap);
+
+const boardingIcon = L.divIcon({ className: 'booking-map-pin boarding-pin', html: 'A', iconSize: [32, 32], iconAnchor: [16, 32] });
+const dropoffIcon = L.divIcon({ className: 'booking-map-pin dropoff-pin', html: 'B', iconSize: [32, 32], iconAnchor: [16, 32] });
+
+const fareEl = document.getElementById('fare-amount');
+const bookingForm = document.getElementById('booking-form');
+const bookingError = document.getElementById('booking-error');
+const bookingSubmit = document.getElementById('booking-submit');
+const seatCheckboxes = document.querySelectorAll('input[name="seat_nos"]');
+const seatImageHighlights = document.querySelectorAll('[data-seat-image]');
+const seatSummary = document.getElementById('booking-seat-summary');
+const fareSeatCount = document.getElementById('fare-seat-count');
+const totalFareEl = document.getElementById('fare-total-amount');
+
+function updateSeatImage() {
+    const selectedSeats = new Set(
+        Array.from(seatCheckboxes)
+            .filter((checkbox) => checkbox.checked)
+            .map((checkbox) => checkbox.value)
+    );
+    seatImageHighlights.forEach((highlight) => {
+        highlight.classList.toggle('is-selected', selectedSeats.has(highlight.dataset.seatImage));
+    });
+}
+
+function updateSelectedSeatSummary() {
+    const selectedSeats = Array.from(seatCheckboxes)
+        .filter((checkbox) => checkbox.checked)
+        .map((checkbox) => Number(checkbox.value))
+        .sort((a, b) => a - b);
+    seatSummary.textContent = selectedSeats.length
+        ? `${selectedSeats.length} seat${selectedSeats.length === 1 ? '' : 's'} selected: ${selectedSeats.join(', ')}`
+        : 'No seats selected yet.';
+}
+
+seatCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', () => {
+    updateSeatImage();
+    updateSelectedSeatSummary();
+    updateFare();
+}));
+
+const paymentRadios = document.querySelectorAll('input[name="payment_method"]');
+const paymentReferenceWrap = document.getElementById('payment-reference-wrap');
+const paymentReference = document.getElementById('payment_reference');
+function updatePaymentOptions() {
+    const selected = document.querySelector('input[name="payment_method"]:checked')?.value;
+    const needsReference = selected && selected !== 'Cash';
+    paymentReferenceWrap.hidden = !needsReference;
+    paymentReference.required = Boolean(needsReference);
+}
+paymentRadios.forEach((radio) => radio.addEventListener('change', updatePaymentOptions));
+updatePaymentOptions();
+
+let distanceRequestId = 0;
+
+function haversineKm(a, b) {
+    const radius = 6371;
+    const lat1 = a.lat * Math.PI / 180;
+    const lat2 = b.lat * Math.PI / 180;
+    const deltaLat = (b.lat - a.lat) * Math.PI / 180;
+    const deltaLng = (b.lng - a.lng) * Math.PI / 180;
+    const value = Math.sin(deltaLat / 2) ** 2
+        + Math.cos(lat1) * Math.cos(lat2) * Math.sin(deltaLng / 2) ** 2;
+    return 2 * radius * Math.asin(Math.min(1, Math.sqrt(value)));
+}
+
+function updateFare() {
+    const a = distanceKm;
+    const b = 0;
+    const distance = a;
+    const farePerSeat = baseFare + distance * ratePerKm;
+    const selectedCount = Array.from(seatCheckboxes).filter((checkbox) => checkbox.checked).length;
+    fareEl.textContent = '₱' + farePerSeat.toFixed(2);
+    fareSeatCount.textContent = String(selectedCount);
+    totalFareEl.textContent = '₱' + (farePerSeat * selectedCount).toFixed(2);
+}
+updateSeatImage();
+updateSelectedSeatSummary();
+updateFare();
+
+function setMapPin(latlng, changeMode = true) {
+    if (pinMode === 'boarding') {
+        boardingPin = latlng;
+        if (boardingMarker) bookingMap.removeLayer(boardingMarker);
+        boardingMarker = L.marker(latlng, { icon: boardingIcon, draggable: true }).addTo(bookingMap);
+        boardingMarker.on('dragend', (event) => setMapPin(event.target.getLatLng(), false));
+        document.getElementById('boarding_lat').value = latlng.lat.toFixed(7);
+        document.getElementById('boarding_lng').value = latlng.lng.toFixed(7);
+        document.getElementById('boarding_point').value = `Pinned A: ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
+        document.getElementById('boarding-summary').textContent = document.getElementById('boarding_point').value;
+        if (changeMode) pinMode = 'dropoff';
+    } else {
+        dropoffPin = latlng;
+        if (dropoffMarker) bookingMap.removeLayer(dropoffMarker);
+        dropoffMarker = L.marker(latlng, { icon: dropoffIcon, draggable: true }).addTo(bookingMap);
+        dropoffMarker.on('dragend', (event) => setMapPin(event.target.getLatLng(), false));
+        document.getElementById('dropoff_lat').value = latlng.lat.toFixed(7);
+        document.getElementById('dropoff_lng').value = latlng.lng.toFixed(7);
+        document.getElementById('dropoff_point').value = `Pinned B: ${latlng.lat.toFixed(5)}, ${latlng.lng.toFixed(5)}`;
+        document.getElementById('dropoff-summary').textContent = document.getElementById('dropoff_point').value;
+    }
+
+    if (boardingPin && dropoffPin) {
+        const requestId = ++distanceRequestId;
+        const pinDistance = haversineKm(boardingPin, dropoffPin);
+        distanceKm = pinDistance;
+        document.getElementById('pin-distance').textContent = 'Calculating road distance...';
+
+        const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${boardingPin.lng},${boardingPin.lat};${dropoffPin.lng},${dropoffPin.lat}?overview=full&geometries=geojson&steps=false`;
+        fetch(osrmUrl)
+            .then((response) => response.json())
+            .then((result) => {
+                if (requestId !== distanceRequestId) return;
+                if (result.code !== 'Ok' || !result.routes?.length) throw new Error('Road route unavailable');
+
+                distanceKm = result.routes[0].distance / 1000;
+                document.getElementById('distance_km').value = distanceKm.toFixed(3);
+                document.getElementById('pin-distance').textContent = distanceKm.toFixed(2) + ' km (road distance)';
+
+                const geometry = result.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+                if (routeLine) bookingMap.removeLayer(routeLine);
+                routeLine = L.polyline(geometry, { color: '#087ca5', weight: 5, opacity: 0.9 }).addTo(bookingMap);
+                bookingMap.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
+                updateFare();
+            })
+            .catch(() => {
+                if (requestId !== distanceRequestId) return;
+                distanceKm = pinDistance;
+                document.getElementById('distance_km').value = distanceKm.toFixed(3);
+                document.getElementById('pin-distance').textContent = distanceKm.toFixed(2) + ' km (approximate)';
+                if (routeLine) bookingMap.removeLayer(routeLine);
+                routeLine = L.polyline([boardingPin, dropoffPin], { color: '#087ca5', weight: 4, dashArray: '8 8' }).addTo(bookingMap);
+                updateFare();
+            });
+    }
+}
+
+bookingMap.on('click', (event) => setMapPin(event.latlng));
+const boardModeButton = document.getElementById('select-board-btn');
+const dropoffModeButton = document.getElementById('select-dropoff-btn');
+function setPinMode(mode) {
+    pinMode = mode;
+    boardModeButton.classList.toggle('is-active', mode === 'boarding');
+    dropoffModeButton.classList.toggle('is-active', mode === 'dropoff');
+}
+boardModeButton.addEventListener('click', () => setPinMode('boarding'));
+dropoffModeButton.addEventListener('click', () => setPinMode('dropoff'));
+document.getElementById('use-location-btn').addEventListener('click', () => {
+    if (!navigator.geolocation) {
+        bookingError.textContent = 'Live GPS is not supported by this browser.';
+        return;
+    }
+    navigator.geolocation.getCurrentPosition((position) => {
+        const point = L.latLng(position.coords.latitude, position.coords.longitude);
+        bookingMap.setView(point, 16);
+        setMapPin(point);
+    }, () => {
+        bookingError.textContent = 'Unable to access your live GPS location. Pin the point manually.';
+    }, { enableHighAccuracy: true, timeout: 10000 });
+});
+
+bookingForm.addEventListener('submit', (event) => {
+    const boardingPoint = document.getElementById('boarding_point').value.trim();
+    const dropoffPoint = document.getElementById('dropoff_point').value.trim();
+    if (!boardingPin || !dropoffPin || !boardingPoint || !dropoffPoint) {
+        event.preventDefault();
+        bookingError.textContent = 'Pin both your boarding point and drop-off point on the map.';
+        bookingMap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+    }
+    if (!Array.from(seatCheckboxes).some((checkbox) => checkbox.checked)) {
+        event.preventDefault();
+        bookingError.textContent = 'Select at least one available seat.';
+        document.querySelector('input[name="seat_nos"]:not(:disabled)')?.focus();
+        return;
+    }
+    bookingError.textContent = '';
+    bookingSubmit.disabled = true;
+    bookingSubmit.textContent = 'Submitting request...';
+});
+</script>
+{% endblock %}

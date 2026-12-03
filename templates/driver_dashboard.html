@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% block title %}Driver Dashboard{% endblock %}
+{% block content %}
+<div class="driver-dashboard">
+<header class="driver-dashboard-header">
+    <div>
+        <p class="eyebrow">Driver portal</p>
+        <h1>Welcome, {{ session.full_name }}</h1>
+        <p class="muted">Use the confirmed passenger list to verify boarding.</p>
+    </div>
+    <span class="driver-dashboard-mark" aria-hidden="true">🚐</span>
+</header>
+
+<section class="driver-summary">
+    <div class="stat-card"><span>{{ trips|length }}</span>Assigned Trips</div>
+    <div class="stat-card"><span>{{ bookings|length }}</span>Booking Requests</div>
+</section>
+
+<section class="driver-dashboard-section">
+<header class="driver-section-heading">
+    <div><p class="eyebrow">Your route schedule</p><h2>Assigned Trips</h2></div>
+    <p>Update trip and duty status to keep passengers informed.</p>
+</header>
+{% if trips %}
+<div class="driver-table-wrap">
+<table class="table driver-dashboard-table">
+    <thead><tr><th>Vehicle</th><th>Route</th><th>Departure</th><th>Status</th><th>Duty</th></tr></thead>
+    <tbody>
+    {% for trip in trips %}
+    <tr>
+        <td>{{ trip.vehicle_type }} ({{ trip.plate_number }})</td>
+        <td>{{ trip.route_from }} → {{ trip.route_to }}</td>
+        <td>{{ trip.departure_time }} - {{ trip.arrival_time }}</td>
+        <td><span class="badge badge-{{ trip.status|lower|replace(' ', '-') }}">{{ trip.status }}</span></td>
+        <td>
+            <span class="badge">{{ trip.duty_status }}</span>
+            <form method="POST" action="{{ url_for('driver_update_status', trip_id=trip.id) }}" class="driver-status-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label>Status
+                    <select name="report" class="driver-report-select" required>
+                        <option value="On Duty">On Duty</option>
+                        <option value="Off Duty">Off Duty</option>
+                        <option value="On Time">On Time</option>
+                        <option value="Departed">Departed</option>
+                        <option value="Delayed">Delayed</option>
+                        <option value="Traffic / Delay">Traffic / Delay</option>
+                        <option value="Breakdown">Breakdown</option>
+                        <option value="Arrived">Arrived</option>
+                    </select>
+                </label>
+                <label class="driver-delay-field" hidden>Delay (minutes)
+                    <input type="number" name="delay_minutes" min="0" max="300" value="0">
+                </label>
+                <label>Note
+                    <input type="text" name="incident_note" maxlength="200" placeholder="Optional details">
+                </label>
+                <button type="submit" class="btn btn-small btn-primary">Notify</button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted empty-state">No trips are assigned to your driver account yet.</p>
+{% endif %}
+</section>
+
+<script>
+document.querySelectorAll('.driver-status-form').forEach((form) => {
+    const reportSelect = form.querySelector('.driver-report-select');
+    const delayField = form.querySelector('.driver-delay-field');
+    const syncDelayField = () => {
+        delayField.hidden = reportSelect.value !== 'Delayed';
+    };
+    reportSelect.addEventListener('change', syncDelayField);
+    syncDelayField();
+});
+</script>
+
+<section class="driver-dashboard-section">
+<header class="driver-section-heading">
+    <div><p class="eyebrow">Passenger experience</p><h2>Driver Rating</h2></div>
+</header>
+<section class="driver-rating-summary">
+    {% if rating_summary and rating_summary.rating_count %}
+    <strong>{{ '%.1f'|format(rating_summary.average_rating) }} / 5</strong>
+    <span>{{ rating_summary.rating_count }} passenger rating(s)</span>
+    {% else %}
+    <strong>No ratings yet</strong>
+    {% endif %}
+</section>
+{% if recent_feedback %}
+<h4>Passenger Feedback</h4>
+<ul class="notif-list driver-feedback-list">
+    {% for item in recent_feedback %}
+    <li>
+        <span class="notif-msg"><strong>{{ item.full_name }}</strong> — {{ item.rating }} / 5{% if item.feedback %}<br>{{ item.feedback }}{% endif %}</span>
+        <span class="notif-time">{{ item.created_at }}</span>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+</section>
+
+<section class="driver-dashboard-section">
+<header class="driver-section-heading">
+    <div><p class="eyebrow">Boarding verification</p><h2>Passenger Booking Proof</h2></div>
+    <p>Match the passenger's receipt booking number and seat before boarding.</p>
+</header>
+{% if bookings %}
+<div class="driver-table-wrap">
+<table class="table driver-dashboard-table">
+    <thead><tr><th>Booking Reference</th><th>Passenger</th><th>Route</th><th>Seat</th><th>Fare</th><th>Booking Status</th></tr></thead>
+    <tbody>
+    {% for booking in bookings %}
+    <tr>
+        <td><strong>#{{ booking.id }}</strong></td>
+        <td>{{ booking.full_name }}<br><span class="muted">{{ booking.username }}</span>{% if booking.contact_number %}<br><a href="tel:{{ booking.contact_number|replace(' ', '')|replace('-', '') }}">Call {{ booking.contact_number }}</a>{% endif %}</td>
+        <td>{{ booking.route_from }} → {{ booking.route_to }}</td>
+        <td><strong class="driver-seat">#{{ booking.seat_no }}</strong></td>
+        <td>₱{{ '%.2f'|format(booking.fare) }}</td>
+        <td>
+            {% if booking.status == 'Pending' %}
+            <span class="badge badge-pending">Pending</span>
+            <form method="POST" action="{{ url_for('driver_booking_decision', booking_id=booking.id, decision='confirm') }}" class="inline-confirm-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-small btn-primary">Confirm</button>
+            </form>
+            <form method="POST" action="{{ url_for('driver_booking_decision', booking_id=booking.id, decision='reject') }}" class="inline-confirm-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-small btn-danger">Reject</button>
+            </form>
+            {% else %}
+            <span class="badge badge-{{ booking.status|lower }}">{{ booking.status }}</span>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+{% else %}
+<p class="muted empty-state">No passenger booking requests for your assigned trips.</p>
+{% endif %}
+</section>
+</div>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Admin - All Bookings{% endblock %}
+{% block content %}
+<div class="admin-bookings-page">
+<header class="admin-page-header">
+    <div>
+        <p class="eyebrow">Reservation overview</p>
+        <h1>All Bookings</h1>
+        <p>Search passenger reservations and review their payment and trip details.</p>
+    </div>
+    <div class="admin-page-count">
+        <strong>{{ bookings|length }}</strong>
+        <span>Bookings</span>
+    </div>
+</header>
+<form method="GET" class="admin-filter booking-filter" aria-label="Filter bookings" autocomplete="off">
+    <label for="booking-search">Search</label>
+    <input id="booking-search" type="search" name="q" value="{{ search }}" placeholder="Passenger, plate, or route" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="booking-status">Status</label>
+    <select id="booking-status" name="status">
+        <option value="All" {% if booking_status == 'All' %}selected{% endif %}>All statuses</option>
+        {% for status in booking_statuses %}
+        <option value="{{ status }}" {% if booking_status == status %}selected{% endif %}>{{ status }}</option>
+        {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-small btn-primary"><span class="button-icon" aria-hidden="true">⌕</span>Apply</button>
+    {% if search or booking_status != 'All' %}<a href="{{ url_for('admin_bookings') }}" class="btn btn-small btn-outline"><span class="button-icon" aria-hidden="true">×</span>Clear</a>{% endif %}
+</form>
+<div class="admin-bookings-table-wrap">
+<table class="table admin-bookings-table">
+    <thead>
+        <tr>
+            <th>Passenger</th><th>Ride Date</th><th>Vehicle</th><th>Route</th><th>Boarding → Drop-off</th>
+            <th>Fare</th><th>Payment</th><th>Seat</th><th>Status</th><th>Booked At</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for b in bookings %}
+        <tr>
+            <td>{{ b.full_name }}</td>
+            <td>{{ b.ride_date or b.booked_at[:10] }}</td>
+            <td>{{ b.vehicle_type }} ({{ b.plate_number }})</td>
+            <td>{{ b.route_from }} → {{ b.route_to }}</td>
+            <td>{% if b.boarding_point or b.dropoff_point %}{{ b.boarding_point or 'Not provided' }} → {{ b.dropoff_point or 'Not provided' }}{% else %}{{ b.km_from }} → {{ b.km_to }}{% endif %}</td>
+            <td>₱{{ '%.2f'|format(b.fare) }}</td>
+            <td>{{ b.payment_method }}<br><small>{{ b.payment_status }}{% if b.payment_reference %}<br>Ref: {{ b.payment_reference }}{% endif %}</small></td>
+            <td>#{{ b.seat_no }}</td>
+            <td><span class="badge badge-{{ b.status|lower }}">{{ b.status }}</span></td>
+            <td>{{ b.booked_at }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="admin-bookings-empty">No bookings match your search.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>
+</div>
+{% endblock %}
